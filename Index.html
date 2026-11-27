@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>แบบจำลองแอปโรงอาหาร</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1d4f91}a:hover{color:#12335f}
+button{font-family:inherit;cursor:pointer}
+</style>
+<style>*{box-sizing:border-box}</style>
+</head>
+<body>
+<div id="app"></div>
+<template id="tpl"><div style="width: 100%; max-width: 390px; height: 100vh; height: 100dvh; max-height: 844px; margin: 0 auto; display: flex; flex-direction: column; background: #f3f5f8; color: #17212f; font-family: 'IBM Plex Sans Thai', sans-serif; font-size: 14px; overflow: hidden">
+
+<div style="background: #14335c; color: #ffffff; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<div style="font-size: 20px; font-weight: 700">{{ heading }}</div>
+<button onClick="{{ tick }}" style="min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid #9db8dc; background: transparent; color: #ffffff">จำลองเวลาถัดไป</button>
+</div>
+<div style="font-size: 12px; color: #c9d8ee">ข้อมูลสมมติ · อัปเดตล่าสุด {{ clock }} น.</div>
+<sc-if value="{{ showPicker }}">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{ picker }}" as="p">
+<button onClick="{{ p.pick }}" style="min-height: 44px; border-radius: 8px; border: 0; background: {{ p.bg }}; color: {{ p.fg }}; font-weight: 500">{{ p.short }}</button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+
+<sc-if value="{{ isHome }}">
+<div style="background: #e2edfb; border-radius: 12px; padding: 12px">
+<div style="font-weight: 700">แนะนำตอนนี้: {{ best.name }}</div>
+<div>ว่าง {{ best.free }} โต๊ะ · รอสั้นสุด {{ best.minWait }} นาที · เดิน {{ best.walk }} นาที</div>
+</div>
+<sc-for list="{{ canteens }}" as="c">
+<button onClick="{{ c.open }}" style="flex-shrink: 0; text-align: left; border: 0; border-radius: 12px; background: #ffffff; color: #17212f; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<span style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<span style="font-weight: 700; font-size: 16px">{{ c.name }}</span>
+<span style="background: {{ c.color }}; color: {{ c.ink }}; border-radius: 12px; padding: 2px 10px; font-weight: 700">{{ c.label }}</span>
+</span>
+<span style="display: block; height: 8px; border-radius: 4px; background: #e3e7ed; overflow: hidden"><span style="display: block; height: 8px; width: {{ c.bar }}; background: {{ c.color }}"></span></span>
+<span style="color: #4a5668">{{ c.detail }}</span>
+</button>
+</sc-for>
+<div style="font-size: 12px; color: #4a5668">เขียว: ต่ำกว่า 50% · เหลือง: 50–80% · แดง: มากกว่า 80% · เทา: ไม่มีข้อมูล</div>
+</sc-if>
+
+<sc-if value="{{ noData }}">
+<div style="background: #ffffff; border-radius: 12px; padding: 24px; text-align: center">
+<div style="font-weight: 700; font-size: 16px">ไม่มีข้อมูลจาก{{ cur.name }}</div>
+<div style="color: #4a5668">กล้องออฟไลน์ ระบบจึงไม่แสดงจำนวนคน คิว หรือโต๊ะว่าง</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isQueue }}">
+<div style="color: #4a5668">เรียงจากรอน้อยไปมาก · เวลารอ = คิว ÷ อัตราบริการต่อนาที</div>
+<sc-for list="{{ stalls }}" as="s">
+<div style="flex-shrink: 0; background: #ffffff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; gap: 8px">
+<div>
+<div style="font-weight: 700; font-size: 16px">{{ s.name }}</div>
+<div style="color: #4a5668">คิว {{ s.q }} คน · บริการ {{ s.rate }} คน/นาที</div>
+</div>
+<div style="background: {{ s.color }}; color: {{ s.ink }}; border-radius: 10px; min-width: 72px; text-align: center; padding: 4px 8px">
+<div style="font-size: 22px; font-weight: 700">{{ s.wait }}</div>
+<div style="font-size: 12px">นาที</div>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px" aria-hidden="true">
+<sc-for list="{{ s.dots }}" as="d"><span style="width: 10px; height: 10px; border-radius: 5px; background: #6b7b93"></span></sc-for>
+</div>
+<button onClick="{{ s.toggle }}" style="min-height: 44px; border-radius: 8px; border: 1px solid #1d4f91; background: {{ s.btnBg }}; color: {{ s.btnFg }}">{{ s.btn }}</button>
+</div>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{ isTables }}">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center">
+<div style="background: #ffffff; border-radius: 10px; padding: 8px"><div style="font-size: 22px; font-weight: 700">{{ count.free }}</div>ว่าง</div>
+<div style="background: #ffffff; border-radius: 10px; padding: 8px"><div style="font-size: 22px; font-weight: 700">{{ count.used }}</div>มีคนนั่ง</div>
+<div style="background: #ffffff; border-radius: 10px; padding: 8px"><div style="font-size: 22px; font-weight: 700">{{ count.held }}</div>วางของจอง</div>
+</div>
+<div style="background: #ffffff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<div style="text-align: center; background: #dde3ec; border-radius: 6px; padding: 4px">โซนร้านอาหาร</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{ tables }}" as="t">
+<button onClick="{{ t.pick }}" aria-label="{{ t.aria }}" style="height: 58px; border-radius: 10px; border: {{ t.border }}; background: {{ t.bg }}; color: {{ t.fg }}; line-height: 1.2">
+<span style="display: block; font-weight: 700">{{ t.id }}</span><span style="display: block; font-size: 12px">{{ t.text }}</span>
+</button>
+</sc-for>
+</div>
+<div style="text-align: center; background: #dde3ec; border-radius: 6px; padding: 4px">ทางเข้า</div>
+</div>
+<div style="background: #e2edfb; border-radius: 12px; padding: 12px">{{ tableInfo }}</div>
+</sc-if>
+
+<sc-if value="{{ isInsight }}">
+<div style="background: #ffffff; border-radius: 12px; padding: 12px">
+<div style="font-weight: 700">พยากรณ์ความหนาแน่นวันนี้ · {{ cur.name }}</div>
+<div style="display: flex; align-items: flex-end; gap: 8px; height: 150px; margin-top: 8px">
+<sc-for list="{{ forecast }}" as="f">
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 12px">
+<span>{{ f.v }}%</span><span style="width: 100%; height: {{ f.h }}; background: {{ f.color }}; border-radius: 4px 4px 0 0"></span><span>{{ f.t }}</span>
+</div>
+</sc-for>
+</div>
+<div style="color: #4a5668; margin-top: 8px">ควรเลี่ยงช่วง 12:00 น.</div>
+</div>
+<div style="font-weight: 700">แจ้งเตือนเมื่อคนน้อยลง</div>
+<sc-for list="{{ alerts }}" as="a">
+<button onClick="{{ a.toggle }}" aria-pressed="{{ a.on }}" style="flex-shrink: 0; min-height: 48px; display: flex; justify-content: space-between; align-items: center; border: 0; border-radius: 10px; background: #ffffff; color: #17212f; padding: 0 14px; font-size: 14px"><span>{{ a.name }}</span><span style="font-weight: 700">{{ a.state }}</span></button>
+</sc-for>
+<div style="font-weight: 700">ร้านที่ติดตามคิว</div>
+<div style="background: #ffffff; border-radius: 10px; padding: 12px">{{ watched }}</div>
+</sc-if>
+
+<sc-if value="{{ isAdmin }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<div style="background: #ffffff; border-radius: 10px; padding: 12px"><div style="font-size: 24px; font-weight: 700">{{ totalPeople }}</div>คนในโรงอาหารที่ออนไลน์</div>
+<div style="background: #ffffff; border-radius: 10px; padding: 12px"><div style="font-size: 24px; font-weight: 700">{{ online }}</div>โรงที่กล้องออนไลน์</div>
+</div>
+<div style="font-weight: 700">สถานะอุปกรณ์</div>
+<sc-for list="{{ devices }}" as="d">
+<div style="background: #ffffff; border-radius: 10px; padding: 12px; display: flex; justify-content: space-between; gap: 8px"><span>{{ d.name }}</span><span style="font-weight: 700; color: {{ d.color }}">{{ d.state }}</span></div>
+</sc-for>
+<button onClick="{{ toggleDown }}" style="flex-shrink: 0; min-height: 44px; border-radius: 8px; border: 1px solid #1d4f91; background: #ffffff; color: #1d4f91">{{ downLabel }}</button>
+<div style="font-weight: 700">คิวยาวที่ควรเพิ่มกำลังคน · {{ cur.name }}</div>
+<div style="background: #ffffff; border-radius: 10px; padding: 12px">{{ busiest }}</div>
+<div style="background: #e2edfb; border-radius: 10px; padding: 12px">ความเป็นส่วนตัว: ไม่จดจำใบหน้า ไม่บันทึกวิดีโอ ส่งเฉพาะตัวเลขและสถานะ</div>
+</sc-if>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: #ffffff; border-top: 1px solid #d5dbe4">
+<sc-for list="{{ nav }}" as="n">
+<button onClick="{{ n.go }}" style="min-height: 56px; border: 0; border-top: 3px solid {{ n.line }}; background: transparent; color: {{ n.fg }}; font-weight: {{ n.weight }}; font-size: 12px">{{ n.label }}</button>
+</sc-for>
+</div>
+</div></template>
+<script>
+class DCLogic { constructor() { this.props = {}; } setState(x) { Object.assign(this.state, x); this.draw(); } }
+
+class Component extends DCLogic {
+state = { screen: null, canteen: 0, step: 0, table: null, alerts: {}, watch: {} };
+renderVals() {
+const S = this.state;
+const screen = S.screen || this.props.screen || 'home';
+const G = ['#17713a', '#ffffff'], Y = ['#f2c230', '#2b2100'], R = ['#b3261e', '#ffffff'], N = ['#c5ccd6', '#17212f'];
+const base = [
+{ name: 'โรงกรีน', pct: 88, cap: 100, walk: 3, q: [14, 9, 6, 11, 3] },
+{ name: 'โรงเจซี', pct: 64, cap: 50, walk: 5, q: [6, 4, 3, 5, 2] },
+{ name: 'โรงเอสซี', pct: 32, cap: 65, walk: 7, q: [3, 2, 1, 4, 1] },
+{ name: 'โรงวิศวะ', pct: 74, cap: 40, walk: 4, q: [5, 4, 3, 4, 2] }
+];
+const names = ['ข้าวราดแกง', 'ก๋วยเตี๋ยว', 'อาหารตามสั่ง', 'ข้าวมันไก่', 'เครื่องดื่ม'];
+const rates = [2, 1.5, 1, 2, 3];
+const drift = [0, -7, 5, -12, 8][S.step % 5];
+const data = base.map((c, i) => {
+const on = !(S.down || {})[i];
+const total = Math.ceil(c.cap / 4);
+const pct = on ? Math.max(5, Math.min(98, c.pct + drift)) : 0;
+const q = c.q.map((n, k) => Math.max(0, n + Math.round(drift / 5) * (k % 2 ? 1 : 1)));
+const waits = q.map((n, k) => Math.ceil(n / rates[k]));
+const used = Math.round(pct / 100 * total);
+const held = on ? Math.min(2, total - used) : 0;
+const tables = Array.from({ length: total }, (_, k) => {
+const r = (k * 7 + i * 3 + S.step) % total;
+return r < used ? 'used' : r < used + held ? 'held' : 'free';
+});
+const lv = !on ? [N, 'ไม่มีข้อมูล'] : pct > 80 ? [R, 'แดง · แน่น'] : pct >= 50 ? [Y, 'เหลือง · ปานกลาง'] : [G, 'เขียว · คนน้อย'];
+const people = Math.round(c.cap * pct / 100);
+const free = tables.filter((t) => t === 'free').length;
+return { ...c, i, total, on, pct, q, waits, tables, people, free, minWait: on ? Math.min(...waits) : 0, color: lv[0][0], ink: lv[0][1], label: lv[1], bar: pct + '%',
+detail: on ? people + ' / ' + c.cap + ' คน (' + pct + '%) · ว่าง ' + free + ' จาก ' + total + ' โต๊ะ' : 'กล้องออฟไลน์',
+open: () => this.setState({ canteen: i, screen: 'queue', table: null }) };
+});
+const cur = data[S.canteen];
+const best = data.filter((c) => c.on).slice().sort((a, b) => a.pct - b.pct)[0] || { name: 'ไม่มีข้อมูล', free: '-', minWait: '-', walk: '-' };
+const stalls = cur.q.map((n, k) => {
+const key = cur.i + '-' + k, w = !!S.watch[key], wait = cur.waits[k];
+const col = wait > 8 ? R : wait >= 4 ? Y : G;
+return { name: names[k], q: n, rate: rates[k], wait, color: col[0], ink: col[1], dots: Array.from({ length: n }, (_, j) => j),
+btn: w ? 'กำลังติดตามคิว (กดเพื่อยกเลิก)' : 'แจ้งเตือนเมื่อคิวสั้นลง', btnBg: w ? '#1d4f91' : '#ffffff', btnFg: w ? '#ffffff' : '#1d4f91',
+toggle: () => this.setState({ watch: { ...S.watch, [key]: !w } }) };
+}).sort((a, b) => a.wait - b.wait);
+const look = { free: ['#17713a', '#ffffff', 'ว่าง', '2px solid #17713a'], used: ['#dde1e8', '#3b4656', 'มีคน', '2px solid #dde1e8'], held: ['#ffffff', '#6a4a00', 'จอง', '2px dashed #8a6100'] };
+const tables = cur.on ? cur.tables.map((t, k) => {
+const id = 'T' + (k + 1), l = look[t];
+return { id, bg: l[0], fg: l[1], text: l[2], border: S.table === k ? '3px solid #14335c' : l[3], aria: 'โต๊ะ ' + id + ' ' + l[2], pick: () => this.setState({ table: k }) };
+}) : [];
+const sel = S.table === null || S.table >= cur.total || !cur.on ? 'แตะโต๊ะเพื่อดูรายละเอียด · ' + cur.total + ' โต๊ะ รวม ' + cur.cap + ' ที่นั่ง' : 'โต๊ะ T' + (S.table + 1) + ' · ' + { free: 'ว่าง นั่งได้ ' + Math.min(4, cur.cap - 4 * S.table) + ' ที่', used: 'มีคนนั่งอยู่', held: 'มีของวางจองไว้' }[cur.tables[S.table]];
+const need = ['queue', 'tables'].includes(screen);
+const watched = Object.keys(S.watch).filter((k) => S.watch[k]).map((k) => { const p = k.split('-'); return data[p[0]].name + ' · ' + names[p[1]]; }).join(', ');
+const top = cur.on ? cur.q.map((n, k) => ({ n, k, w: cur.waits[k] })).sort((a, b) => b.w - a.w)[0] : null;
+const mins = 12 * 60 + S.step * 5;
+const titles = { home: 'โรงอาหารในมหาวิทยาลัย', queue: 'คิวรายร้าน', tables: 'โต๊ะว่าง', insight: 'พยากรณ์และแจ้งเตือน', admin: 'ผู้ดูแลระบบ' };
+return {
+heading: titles[screen], clock: Math.floor(mins / 60) + ':' + String(mins % 60).padStart(2, '0'),
+tick: () => this.setState({ step: S.step + 1 }),
+showPicker: screen !== 'home',
+picker: data.map((c) => ({ short: c.name.replace('โรง', ''), bg: c.i === S.canteen ? '#ffffff' : '#26497a', fg: c.i === S.canteen ? '#14335c' : '#ffffff', pick: () => this.setState({ canteen: c.i, table: null, screen }) })),
+isHome: screen === 'home', isQueue: screen === 'queue' && cur.on, isTables: screen === 'tables' && cur.on,
+isInsight: screen === 'insight', isAdmin: screen === 'admin', noData: need && !cur.on,
+canteens: data, best, cur, stalls, tables, tableInfo: sel,
+count: { free: cur.free, used: cur.tables.filter((t) => t === 'used').length, held: cur.tables.filter((t) => t === 'held').length },
+forecast: [['10:00', 25], ['11:00', 55], ['12:00', 92], ['13:00', 70], ['14:00', 35], ['15:00', 20]].map(([t, v]) => ({ t, v, h: v + 'px', color: v > 80 ? R[0] : v >= 50 ? Y[0] : G[0] })),
+alerts: data.map((c) => { const on = !!S.alerts[c.i]; return { name: c.name, on, state: on ? 'เปิด' : 'ปิด', toggle: () => this.setState({ alerts: { ...S.alerts, [c.i]: !on } }) }; }),
+watched: watched || 'ยังไม่มี กดติดตามได้ที่หน้าคิว',
+online: data.filter((c) => c.on).length + '/4',
+totalPeople: data.reduce((s, c) => s + c.people, 0),
+devices: data.map((c) => ({ name: c.name + ' · กล้องและ Edge AI', state: c.on ? 'ออนไลน์' : 'ออฟไลน์', color: c.on ? '#17713a' : '#b3261e' })),
+downLabel: (cur.on ? 'จำลองกล้องขัดข้อง: ' : 'เชื่อมต่อกล้องอีกครั้ง: ') + cur.name,
+toggleDown: () => this.setState({ down: { ...S.down, [cur.i]: cur.on }, table: null }),
+busiest: top ? names[top.k] + ': คิว ' + top.n + ' คน รอประมาณ ' + top.w + ' นาที' : 'ไม่มีข้อมูล',
+nav: [['home', 'ภาพรวม'], ['queue', 'คิว'], ['tables', 'โต๊ะ'], ['insight', 'พยากรณ์'], ['admin', 'ผู้ดูแล']].map(([id, label]) => ({ label, line: id === screen ? '#1d4f91' : 'transparent', fg: id === screen ? '#1d4f91' : '#4a5668', weight: id === screen ? 700 : 400, go: () => this.setState({ screen: id }) }))
+};
+}
+}
+
+const app = new Component();
+const root = document.getElementById('app'), tpl = document.getElementById('tpl');
+const get = (p, ctx) => p.trim().split('.').reduce((o, k) => o == null ? o : o[k], ctx);
+const fill = (str, ctx) => str.replace(/\{\{(.*?)\}\}/g, (m, p) => get(p, ctx) ?? '');
+function render(node, ctx, out) {
+  if (node.nodeType === 3) { out.append(fill(node.textContent, ctx)); return; }
+  if (node.nodeType !== 1) return;
+  const tag = node.localName;
+  const whole = (name) => get(node.getAttribute(name).replace(/[{}]/g, ''), ctx);
+  if (tag === 'sc-if') { if (whole('value')) node.childNodes.forEach((c) => render(c, ctx, out)); return; }
+  if (tag === 'sc-for') { whole('list').forEach((item) => node.childNodes.forEach((c) => render(c, { ...ctx, [node.getAttribute('as')]: item }, out))); return; }
+  const el = document.createElementNS(node.namespaceURI, tag);
+  for (const a of node.attributes) {
+    if (a.name === 'onclick') { const fn = whole('onclick'); el.addEventListener('click', () => fn()); }
+    else el.setAttribute(a.name, fill(a.value, ctx));
+  }
+  node.childNodes.forEach((c) => render(c, ctx, el));
+  out.append(el);
+}
+function draw() {
+  const old = root.querySelector('[data-scroll]'), top = old ? old.scrollTop : 0, screen = root.dataset.screen;
+  const frag = document.createDocumentFragment();
+  tpl.content.childNodes.forEach((c) => render(c, app.renderVals(), frag));
+  root.replaceChildren(frag);
+  const box = root.firstElementChild.children[1];
+  box.setAttribute('data-scroll', '');
+  const now = app.state.screen || 'home';
+  if (screen === now) box.scrollTop = top;
+  root.dataset.screen = now;
+}
+app.draw = draw;
+draw();
+</script>
+</body>
+</html>
