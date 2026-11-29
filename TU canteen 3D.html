@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<title>โรงอาหารอัจฉริยะ 3 มิติ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#eef1f5;--fg:#17212f;--panel:#fff;--line:#c9d1dd;--accent:#1d4f91;--on:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111722;--fg:#e8edf5;--panel:#1b2331;--line:#374357;--accent:#8db7f0;--on:#0d1522;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111722;--fg:#e8edf5;--panel:#1b2331;--line:#374357;--accent:#8db7f0;--on:#0d1522;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 'IBM Plex Sans Thai',sans-serif}
+main{max-width:1100px;margin:0 auto;padding-block:16px;padding-left:16px;padding-right:16px;display:flex;flex-direction:column;gap:10px}
+h1{font-size:22px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;min-height:42px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+canvas{width:100%;height:min(68vh,640px);min-height:380px;display:block;border-radius:12px;background:#dfe6ee;touch-action:none;cursor:grab}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+#info{background:var(--panel);border-radius:10px;padding:10px 12px}
+</style>
+<main>
+<h1>โรงอาหารอัจฉริยะ 3 มิติ</h1>
+<div class="row" id="pick"></div>
+<div id="info"></div>
+<canvas id="c" aria-label="แบบจำลองสามมิติของโรงอาหาร"></canvas>
+<div class="row">
+<button id="iso">มุมเฉียง</button><button id="top">มุมบน</button><button id="front">มุมทางเข้า</button>
+<button id="in" aria-label="ซูมเข้า">ซูม +</button><button id="out" aria-label="ซูมออก">ซูม −</button>
+<button id="cov" aria-pressed="true">พื้นที่กล้องมองเห็น</button>
+</div>
+<div class="key">
+<span><i style="background:#2c8c4e"></i>โต๊ะว่าง</span><span><i style="background:#8b96a8"></i>มีคนนั่ง</span><span><i style="background:#d99a1e"></i>วางของจอง</span><span><i style="background:#3567b0"></i>คนนั่ง</span><span><i style="background:#c9553d"></i>คนต่อคิว</span><span><i style="background:#222b38"></i>กล้อง</span><span><i style="background:#7a4fb5"></i>กล่อง Edge AI</span>
+</div>
+<div>ลากเพื่อหมุน ใช้สองนิ้วหรือล้อเมาส์เพื่อซูม · เป็นภาพแนวคิด ขนาดห้อง การจัดวาง ตำแหน่งกล้อง และจำนวนคนเป็นค่าสมมติ</div>
+</main>
+<script>
+const data=[{n:'โรงกรีน',cap:100,pct:88,q:[14,9,6,11,3],cols:5},{n:'โรงเจซี',cap:50,pct:64,q:[6,4,3,5,2],cols:4},{n:'โรงเอสซี',cap:65,pct:32,q:[3,2,1,4,1],cols:5},{n:'โรงวิศวะ',cap:40,pct:74,q:[5,4,3,4,2],cols:4}];
+const stalls=['ข้าวราดแกง','ก๋วยเตี๋ยว','ตามสั่ง','ข้าวมันไก่','เครื่องดื่ม'];
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let cur=0,yaw=-0.6,pitch=0.75,zoom=1,cover=true,boxes=[],flats=[],labels=[],W=15,D=18;
+const box=(x,y,z,w,h,d,col)=>boxes.push({x,y,z,w,h,d,col});
+const person=(x,z,col,sit)=>{const b=sit?.35:0;box(x,b,z,.34,sit?.55:.95,.28,col);box(x,b+(sit?.55:.95),z,.26,.26,.26,'#e8b994')};
+function build(){
+ const c=data[cur];boxes=[];flats=[];labels=[];
+ const n=Math.ceil(c.cap/4),rows=Math.ceil(n/c.cols);
+ W=15;const top=7.2;D=top+rows*2.3+1.8;
+ const X=v=>v-W/2,Z=v=>v-D/2;
+ flats.push({p:[[X(0),Z(0)],[X(W),Z(0)],[X(W),Z(D)],[X(0),Z(D)]],c:'#c8ced8'});
+ for(let i=0;i<W;i++)box(X(i+.5),0,Z(-.1),1,2.6,.2,'#e9e4da');
+ for(let i=0;i<Math.ceil(D);i++){const l=Math.min(1,D-i);box(X(-.1),0,Z(i+l/2),.2,1,l,'#e9e4da')}
+ stalls.forEach((s,i)=>{
+  const x=X(1.5+i*3);
+  box(x,0,Z(1.7),2.4,1,.7,'#9a6b45');box(x,1,Z(1.7),2.5,.1,.8,'#d8c3a5');
+  box(x,0,Z(.35),2.4,1.8,.5,'#7d8794');person(x,Z(1),'#f4f4f4');
+  box(x,2.15,Z(1.7),2.4,.35,.15,'#1d4f91');
+  const q=c.q[i],wait=Math.ceil(q/[2,1.5,1,2,3][i]);
+  flats.push({p:[[x-.75,Z(2.3)],[x+.75,Z(2.3)],[x+.75,Z(6.2)],[x-.75,Z(6.2)]],c:'#e6d9a8'});
+  for(let k=0;k<q;k++)person(x+(k<7?-.3:.35),Z(2.55+(k%7)*.52),'#c9553d');
+  labels.push({x,y:3.1,z:Z(1.7),t:[s,q+' คิว · '+wait+' นาที']});
+ });
+ const used=Math.round(c.pct/100*n),held=Math.min(2,n-used);
+ let seated=Math.round(c.cap*c.pct/100)-c.q.reduce((a,b)=>a+b,0),left=used;
+ const gap=(W-1)/c.cols;
+ for(let k=0;k<n;k++){
+  const r=(k*7+cur*3)%n,st=r<used?'u':r<used+held?'h':'f';
+  const x=X(.5+gap*(k%c.cols+.5)),z=Z(top+.7+Math.floor(k/c.cols)*2.3);
+  const col={f:'#2c8c4e',u:'#8b96a8',h:'#d99a1e'}[st];
+  box(x,0,z,.18,.7,.18,'#555f6e');box(x,.7,z,1.3,.1,.9,col);
+  const seats=[[-.32,-.7],[.32,-.7],[-.32,.7],[.32,.7]].slice(0,Math.min(4,c.cap-4*k));
+  seats.forEach(([a,b])=>box(x+a,0,z+b,.38,.4,.38,'#6d5b4b'));
+  if(st==='u'){const m=Math.max(1,Math.min(seats.length,Math.round(seated/left)));seats.slice(0,m).forEach(([a,b])=>person(x+a,z+b,'#3567b0',true));seated-=m;left--}
+  if(st==='h')box(x,.8,z,.35,.25,.3,'#5a3d7a');
+  labels.push({x,y:1,z,t:['T'+(k+1)],small:true});
+ }
+ [[.4,2.8],[W-.4,2.8],[.4,D-.5],[W-.4,D-.5]].forEach(([a,b],i)=>{
+  const x=X(a),z=Z(b);box(x,0,z,.12,3.2,.12,'#667085');box(x,3.2,z,.45,.3,.45,'#222b38');
+  const tx=X(a<W/2?W*.42:W*.58),tz=Z(i<2?D*.28:D*.68),ang=Math.atan2(tz-z,tx-x),R=Math.min(9,D*.55),p=[[x,z]];
+  for(let j=-3;j<=3;j++){const t=ang+j*.19;p.push([Math.max(X(0),Math.min(X(W),x+Math.cos(t)*R)),Math.max(Z(0),Math.min(Z(D),z+Math.sin(t)*R))])}
+  flats.push({p,c:'rgba(70,130,220,.15)',cover:true});
+  labels.push({x,y:4.6,z,t:['กล้อง '+(i+1)]});
+ });
+ box(X(W-.35),1.2,Z(6.5),.3,.6,.8,'#7a4fb5');labels.push({x:X(W-.35),y:2.3,z:Z(6.5),t:['Edge AI']});
+ flats.push({p:[[X(W/2-1.5),Z(D-.9)],[X(W/2+1.5),Z(D-.9)],[X(W/2+1.5),Z(D)],[X(W/2-1.5),Z(D)]],c:'#5b6b84'});
+ labels.push({x:0,y:.2,z:Z(D-.4),t:['ทางเข้า']});
+ const lv=c.pct>80?['#b3261e','แดง · แน่น']:c.pct>=50?['#f2c230','เหลือง · ปานกลาง']:['#17713a','เขียว · คนน้อย'];
+ const sx=X(W/2+2.8),sz=Z(D-.3);box(sx,0,sz,.15,1.3,.15,'#555f6e');box(sx,1.3,sz,1.7,1,.15,lv[0]);
+ labels.push({x:sx,y:2.9,z:sz,t:['จอสถานะหน้าโรง',lv[1]]});
+ const people=Math.round(c.cap*c.pct/100);
+ document.getElementById('info').textContent=c.n+' · '+lv[1]+' · '+people+'/'+c.cap+' คน · '+n+' โต๊ะ ว่าง '+(n-used-held)+' จอง '+held;
+ document.querySelectorAll('#pick button').forEach((b,i)=>b.setAttribute('aria-pressed',i===cur));
+ draw();
+}
+let S,cx,cy,sy,cY,sP,cP;
+function proj(x,y,z){const a=x*cY-z*sy,b=x*sy+z*cY,depth=b*cP+y*sP,up=y*cP-b*sP,f=60/(60-depth);return{x:cx+a*S*f,y:cy-up*S*f,d:depth}}
+const shade=(h,k)=>'rgb('+[1,3,5].map(i=>Math.round(parseInt(h.substr(i,2),16)*k)).join(',')+')';
+function poly(pts,fill){g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));g.closePath();g.fillStyle=fill;g.fill()}
+function draw(){
+ const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+ cv.width=r.width*dpr;cv.height=r.height*dpr;g.setTransform(dpr,0,0,dpr,0,0);
+ sy=Math.sin(yaw);cY=Math.cos(yaw);sP=Math.sin(pitch);cP=Math.cos(pitch);
+ S=Math.min(r.width/((W*Math.abs(cY)+D*Math.abs(sy))*1.12),r.height/(D*Math.max(.65,sP)+4))*zoom;cx=r.width/2;cy=r.height/2+10;
+ flats.forEach(f=>{if(f.cover&&!cover)return;poly(f.p.map(([x,z])=>proj(x,.01,z)),f.c)});
+ boxes.map(b=>({b,d:proj(b.x,b.y+b.h/2,b.z).d})).sort((a,b)=>a.d-b.d).forEach(({b})=>{
+  const x0=b.x-b.w/2,x1=b.x+b.w/2,z0=b.z-b.d/2,z1=b.z+b.d/2,y0=b.y,y1=b.y+b.h;
+  const face=(p,k)=>poly(p.map(v=>proj(...v)),shade(b.col,k));
+  if(cY>0)face([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],.85);else face([[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]],.85);
+  if(sy>0)face([[x1,y0,z0],[x1,y0,z1],[x1,y1,z1],[x1,y1,z0]],.68);else face([[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]],.68);
+  face([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],1);
+ });
+ g.textAlign='center';g.textBaseline='middle';
+ labels.forEach(l=>{
+  if(l.small&&S<20)return;
+  const p=proj(l.x,l.y,l.z),fs=l.small?10:Math.max(9,Math.min(13,S*.55));
+  g.font='500 '+fs+"px 'IBM Plex Sans Thai',sans-serif";
+  if(l.small){g.fillStyle='#fff';g.fillText(l.t[0],p.x,p.y);return}
+  const w=Math.max(...l.t.map(t=>g.measureText(t).width))+10,h=l.t.length*(fs+4)+4;
+  g.fillStyle='rgba(255,255,255,.92)';g.fillRect(p.x-w/2,p.y-h/2,w,h);
+  g.fillStyle='#17212f';l.t.forEach((t,i)=>g.fillText(t,p.x,p.y-h/2+2+(fs+4)*(i+.5)));
+ });
+}
+data.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c.n;b.onclick=()=>{cur=i;build()};document.getElementById('pick').append(b)});
+const view=(a,p)=>()=>{yaw=a;pitch=p;draw()};
+const $=id=>document.getElementById(id);
+$('iso').onclick=view(-.6,.75);$('top').onclick=view(0,1.5);$('front').onclick=view(0,.45);
+const z=k=>{zoom=Math.max(.6,Math.min(3,zoom*k));draw()};
+$('in').onclick=()=>z(1.2);$('out').onclick=()=>z(1/1.2);
+$('cov').onclick=()=>{cover=!cover;$('cov').setAttribute('aria-pressed',cover);draw()};
+const pts=new Map();
+cv.onpointerdown=e=>{pts.set(e.pointerId,e);cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=cv.onpointercancel=e=>pts.delete(e.pointerId);
+cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;
+ if(pts.size===2){const other=[...pts.values()].find(p=>p.pointerId!==e.pointerId),dist=p=>Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY);pts.set(e.pointerId,e);z(dist(e)/(dist(o)||1));return}
+ yaw+=(e.clientX-o.clientX)*.008;pitch=Math.max(.25,Math.min(1.5,pitch+(e.clientY-o.clientY)*.006));pts.set(e.pointerId,e);draw()};
+cv.addEventListener('wheel',e=>{e.preventDefault();z(e.deltaY<0?1.1:1/1.1)},{passive:false});
+addEventListener('resize',draw);
+build();document.fonts&&document.fonts.ready.then(draw);
+</script>
+</body>
+</html>
